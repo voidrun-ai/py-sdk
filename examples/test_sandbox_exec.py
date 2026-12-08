@@ -7,7 +7,7 @@ def main() -> None:
     sandbox = vr.create_sandbox(
         name=f"exec-test-{int(time.time())}",
         cpu=1,
-        mem=1024,
+        mem_mb=1024,
         env_vars={"DEBUG": "true", "LOG_LEVEL": "info"},
     )
 

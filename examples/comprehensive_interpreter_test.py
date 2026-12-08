@@ -7,7 +7,7 @@ def main() -> None:
 
     try:
         print("Creating sandbox...")
-        sandbox = vr.create_sandbox(name="code-interpreter-test", cpu=1, mem=1024)
+        sandbox = vr.create_sandbox(name="code-interpreter-test", cpu=1, mem_mb=1024)
         print(f"Sandbox created: {sandbox.id}\n")
 
         def run(label: str, code: str, language: str) -> None:

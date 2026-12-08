@@ -10,12 +10,12 @@ def test_sandbox_update_forwards_auto_sleep():
     client = MagicMock()
     client._api_client = MagicMock()
     model = SandboxModel(
-        id="s1", name="n", cpu=1, mem=1024, org_id="o", status="running", auto_sleep=True
+        id="s1", name="n", cpu=1, mem_mb=1024, org_id="o", status="running", auto_sleep=True
     )
     sb = Sandbox(client, model)
     api = MagicMock()
     updated = SandboxModel(
-        id="s1", name="n", cpu=1, mem=1024, org_id="o", status="running", auto_sleep=False
+        id="s1", name="n", cpu=1, mem_mb=1024, org_id="o", status="running", auto_sleep=False
     )
     api.update_sandbox_with_http_info.return_value = MagicMock(
         data=MagicMock(data=updated),
