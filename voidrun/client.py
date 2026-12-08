@@ -49,12 +49,34 @@ def _labels_query(labels: Optional[Dict[str, str]]) -> Optional[str]:
     return ",".join(f"{k}={v}" for k, v in labels.items())
 
 
+def _normalize_publish_ports(value: Any) -> Optional[List[int]]:
+    """Coerce ports inputs to the wire shape ``publishPorts: [int]``.
+
+    Accepts plain ints plus the legacy ``[{"protocol","port"}]`` list so older
+    callers keep working after the spec-aligned rename.
+    """
+    if value is None:
+        return None
+    out: List[int] = []
+    for item in value:
+        if isinstance(item, dict):
+            port = item.get("port")
+        else:
+            port = item
+        n = int(port)
+        if not 1 <= n <= 65535:
+            raise ValueError(f"invalid port: {port!r}")
+        if n not in out:
+            out.append(n)
+    return out
+
+
 def _build_create_sandbox_request(
     *,
     name: Optional[str],
     image: Optional[str],
     cpu: Optional[int],
-    mem: Optional[int],
+    mem_mb: Optional[int],
     org_id: Optional[str],
     user_id: Optional[str],
     sync: bool,
@@ -62,7 +84,7 @@ def _build_create_sandbox_request(
     auto_sleep: Optional[bool],
     region: Optional[str],
     labels: Optional[Dict[str, str]] = None,
-    ports: Optional[List[Any]] = None,
+    publish_ports: Optional[List[Any]] = None,
 ) -> CreateSandboxRequest:
     default_name = f"sdbx-{int(time.time() * 1000)}"
     org_clean = (org_id or "").strip() or None
@@ -70,7 +92,7 @@ def _build_create_sandbox_request(
         name=name or default_name,
         image=image if image is not None else DEFAULT_SANDBOX_IMAGE,
         cpu=cpu if cpu is not None else DEFAULT_SANDBOX_CPU,
-        mem=mem if mem is not None else DEFAULT_SANDBOX_MEM,
+        mem_mb=mem_mb if mem_mb is not None else DEFAULT_SANDBOX_MEM,
         org_id=org_clean,
         user_id=user_id,
         sync=sync,
@@ -78,7 +100,7 @@ def _build_create_sandbox_request(
         auto_sleep=auto_sleep,
         region=region,
         labels=labels,
-        ports=ports,
+        publish_ports=_normalize_publish_ports(publish_ports),
     )
 
 
@@ -115,7 +137,7 @@ class VoidRun:
         name: Optional[str] = None,
         image: Optional[str] = None,
         cpu: Optional[int] = None,
-        mem: Optional[int] = None,
+        mem_mb: Optional[int] = None,
         org_id: Optional[str] = None,
         orgId: Optional[str] = None,
         user_id: Optional[str] = None,
@@ -127,6 +149,7 @@ class VoidRun:
         autoSleep: Optional[bool] = None,
         region: Optional[str] = None,
         labels: Optional[Dict[str, str]] = None,
+        publish_ports: Optional[List[Any]] = None,
         ports: Optional[List[Any]] = None,
         _owner: Optional[Any] = None,
     ) -> Sandbox:
@@ -147,7 +170,7 @@ class VoidRun:
             name=name,
             image=image,
             cpu=cpu,
-            mem=mem,
+            mem_mb=mem_mb,
             org_id=oid,
             user_id=uid,
             sync=sync,
@@ -155,7 +178,7 @@ class VoidRun:
             auto_sleep=asl,
             region=region,
             labels=labels,
-            ports=ports,
+            publish_ports=publish_ports if publish_ports is not None else ports,
         )
         response = self._sandboxes_api.create_sandbox_with_http_info(
             create_sandbox_request=req,
@@ -228,7 +251,7 @@ class SandboxesFacade:
         self,
         name: Optional[str] = None,
         cpu: Optional[int] = None,
-        mem: Optional[int] = None,
+        mem_mb: Optional[int] = None,
         **kwargs: Any,
     ) -> VoidRunResponse[Sandbox]:
         from .sandbox import Sandbox as SandboxWrapper
@@ -237,7 +260,7 @@ class SandboxesFacade:
             name=name,
             image=kwargs.get("image"),
             cpu=cpu if cpu is not None else kwargs.get("cpu"),
-            mem=mem if mem is not None else kwargs.get("mem"),
+            mem_mb=mem_mb if mem_mb is not None else kwargs.get("mem_mb"),
             org_id=(
                 (kwargs.get("org_id") or kwargs.get("orgId") or self._client.org_id)
                 or None
@@ -248,7 +271,11 @@ class SandboxesFacade:
             auto_sleep=kwargs.get("auto_sleep") or kwargs.get("autoSleep"),
             region=kwargs.get("region"),
             labels=kwargs.get("labels"),
-            ports=kwargs.get("ports"),
+            publish_ports=(
+                kwargs.get("publish_ports")
+                or kwargs.get("publishPorts")
+                or kwargs.get("ports")
+            ),
         )
         response = self._api.create_sandbox_with_http_info(
             create_sandbox_request=req,
@@ -362,7 +389,7 @@ class AsyncSandboxesFacade:
         self,
         name: Optional[str] = None,
         cpu: Optional[int] = None,
-        mem: Optional[int] = None,
+        mem_mb: Optional[int] = None,
         **kwargs: Any,
     ) -> VoidRunResponse[Sandbox]:
         from .sandbox import Sandbox as SandboxWrapper
@@ -371,7 +398,7 @@ class AsyncSandboxesFacade:
             name=name,
             image=kwargs.get("image"),
             cpu=cpu if cpu is not None else kwargs.get("cpu"),
-            mem=mem if mem is not None else kwargs.get("mem"),
+            mem_mb=mem_mb if mem_mb is not None else kwargs.get("mem_mb"),
             org_id=(
                 (
                     kwargs.get("org_id")
@@ -386,7 +413,11 @@ class AsyncSandboxesFacade:
             auto_sleep=kwargs.get("auto_sleep") or kwargs.get("autoSleep"),
             region=kwargs.get("region"),
             labels=kwargs.get("labels"),
-            ports=kwargs.get("ports"),
+            publish_ports=(
+                kwargs.get("publish_ports")
+                or kwargs.get("publishPorts")
+                or kwargs.get("ports")
+            ),
         )
         response = await self._client._run_async(
             self._api.create_sandbox_with_http_info,

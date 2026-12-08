@@ -19,10 +19,8 @@ import json
 
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
-from typing import Any, ClassVar, Dict, List, Optional
-from voidrun.api_client.models.create_sandbox_request import SandboxPort
-from typing import Optional, Set
-from typing_extensions import Self
+from typing import Any, ClassVar, Dict, List, Optional, Set
+from typing_extensions import Annotated, Self
 from pydantic_core import to_jsonable_python
 
 class Sandbox(BaseModel):
@@ -33,7 +31,7 @@ class Sandbox(BaseModel):
     name: Optional[StrictStr] = Field(default=None, json_schema_extra={"examples": ["vm-01"]})
     image: Optional[StrictStr] = Field(default=None, description="Resolved image in `name:ver` format", json_schema_extra={"examples": ["code:1.0.42"]})
     cpu: Optional[StrictInt] = Field(default=None, description="Number of vCPUs allocated", json_schema_extra={"examples": [2]})
-    mem: Optional[StrictInt] = Field(default=None, description="Memory in MiB", json_schema_extra={"examples": [2048]})
+    mem_mb: Optional[StrictInt] = Field(default=None, description="Memory in MiB", alias="memMB", json_schema_extra={"examples": [2048]})
     disk_mb: Optional[StrictInt] = Field(default=None, description="Disk size in MiB", alias="diskMB", json_schema_extra={"examples": [10240]})
     status: Optional[StrictStr] = Field(default=None, description="Lifecycle state. Terminal states `killed` and `deleted` may still appear in list responses for historical or cleanup rows.", json_schema_extra={"examples": ["running"]})
     created_at: Optional[datetime] = Field(default=None, alias="createdAt")
@@ -43,9 +41,9 @@ class Sandbox(BaseModel):
     auto_sleep: Optional[StrictBool] = Field(default=None, description="Indicates if auto-sleep is enabled", alias="autoSleep", json_schema_extra={"examples": [True]})
     region: Optional[StrictStr] = Field(default=None, description="Region where the sandbox is hosted", json_schema_extra={"examples": ["us-east-1"]})
     node_id: Optional[StrictStr] = Field(default=None, description="Voidrun host that created this sandbox", alias="nodeId", json_schema_extra={"examples": ["host-fra-01"]})
-    ports: Optional[List[SandboxPort]] = Field(default=None, description="Declared guest ports.", json_schema_extra={"examples": [[{"protocol": "http", "port": 8080}]]})
+    publish_ports: Optional[List[Annotated[int, Field(le=65535, strict=True, ge=1)]]] = Field(default=None, description="Sandbox ports exposed through the public gateway.", alias="publishPorts", json_schema_extra={"examples": [[8080, 3000]]})
     labels: Optional[Dict[str, StrictStr]] = Field(default=None, description="Key-value labels attached at creation (immutable). Only present if set. See `GET /sandboxes` `labels` query parameter for filtering.", json_schema_extra={"examples": [{"env": "prod", "team": "backend"}]})
-    __properties: ClassVar[List[str]] = ["id", "name", "image", "cpu", "mem", "diskMB", "status", "createdAt", "createdBy", "orgId", "envVars", "autoSleep", "region", "nodeId", "ports", "labels"]
+    __properties: ClassVar[List[str]] = ["id", "name", "image", "cpu", "memMB", "diskMB", "status", "createdAt", "createdBy", "orgId", "envVars", "autoSleep", "region", "nodeId", "publishPorts", "labels"]
 
     @field_validator('status')
     def status_validate_enum(cls, value):
@@ -112,7 +110,7 @@ class Sandbox(BaseModel):
             "name": obj.get("name"),
             "image": obj.get("image"),
             "cpu": obj.get("cpu"),
-            "mem": obj.get("mem"),
+            "memMB": obj.get("memMB"),
             "diskMB": obj.get("diskMB"),
             "status": obj.get("status"),
             "createdAt": obj.get("createdAt"),
@@ -122,7 +120,7 @@ class Sandbox(BaseModel):
             "autoSleep": obj.get("autoSleep"),
             "region": obj.get("region"),
             "nodeId": obj.get("nodeId"),
-            "ports": obj.get("ports"),
+            "publishPorts": obj.get("publishPorts"),
             "labels": obj.get("labels")
         })
         return _obj

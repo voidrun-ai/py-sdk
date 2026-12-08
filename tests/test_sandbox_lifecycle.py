@@ -11,7 +11,7 @@ def _sandbox() -> Sandbox:
         id="s1",
         name="n",
         cpu=1,
-        mem=1024,
+        mem_mb=1024,
         org_id="o",
         status="running",
         labels={"env": "prod"},

@@ -13,7 +13,7 @@ from voidrun.sandbox import Sandbox, SandboxPublicURL
 
 
 def _sandbox(sid: str = "65fabc1234567890abcdef12") -> Sandbox:
-    model = SandboxModel(id=sid, name="n", cpu=1, mem=1024, org_id="o", status="running")
+    model = SandboxModel(id=sid, name="n", cpu=1, mem_mb=1024, org_id="o", status="running")
     sb = Sandbox(MagicMock(_api_client=MagicMock()), model)
     cfg = sb._exec_api.api_client.configuration
     cfg.host = "https://api.example.com/api"

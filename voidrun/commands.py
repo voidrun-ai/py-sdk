@@ -67,6 +67,11 @@ class Commands:
         )
         return VoidRunResponse(response.data, response)
 
+    def _httpx_verify(self) -> Any:
+        cfg = getattr(self._api, "api_client", None)
+        cfg = getattr(cfg, "configuration", None)
+        return True if cfg is None else cfg.verify_ssl
+
     def connect(self, pid: int, on_stdout=None, on_stderr=None, on_exit=None, on_error=None) -> None:
         base_url = self._api.api_client.configuration.host
         url = f"{base_url}/sandboxes/{self._sandbox_id}/commands/attach"
@@ -78,7 +83,7 @@ class Commands:
         payload = {"pid": pid}
 
         try:
-            with httpx.Client(timeout=None) as client:
+            with httpx.Client(timeout=None, verify=self._httpx_verify()) as client:
                 with client.stream("POST", url, headers=headers, json=payload) as resp:
                     resp.raise_for_status()
                     event = None

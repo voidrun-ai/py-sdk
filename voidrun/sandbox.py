@@ -77,7 +77,7 @@ class Sandbox:
         self.id = model.id
         self.name = model.name
         self.cpu = model.cpu
-        self.mem = model.mem
+        self.mem_mb = model.mem_mb
         self.org_id = model.org_id
         self.status = model.status
         self.env_vars = model.env_vars
@@ -89,7 +89,8 @@ class Sandbox:
         self.image = model.image
         self.disk_mb = model.disk_mb
         self.labels = model.labels
-        self.ports = model.ports
+        self.publish_ports = model.publish_ports
+        self.ports = model.publish_ports
 
         self.fs = FS(self)
         self.pty = PTY(self)
@@ -292,7 +293,7 @@ class Sandbox:
         }
 
         try:
-            with httpx.Client(timeout=None) as client:
+            with httpx.Client(timeout=None, verify=self._httpx_verify()) as client:
                 with client.stream("POST", url, headers=headers, json=payload) as resp:
                     resp.raise_for_status()
                     event = None
@@ -353,6 +354,15 @@ class Sandbox:
             **kwargs,
         )
 
+    def _httpx_verify(self) -> Any:
+        """TLS verification setting shared with the generated api client.
+
+        httpx calls are made directly (not through ``urllib3``), so
+        ``Configuration.verify_ssl`` must be honoured explicitly here.
+        """
+        cfg = getattr(self._api_client, "configuration", None)
+        return True if cfg is None else cfg.verify_ssl
+
     def _public_urls_request(self) -> tuple[str, dict]:
         """URL + auth headers for the public-urls endpoint (shared by sync/async)."""
         cfg = self._exec_api.api_client.configuration
@@ -366,7 +376,7 @@ class Sandbox:
     def get_public_urls(self, timeout: float = 15.0) -> List[SandboxPublicURL]:
         """Public URLs for every port this sandbox publishes. Raises on HTTP >= 400."""
         url, headers = self._public_urls_request()
-        with httpx.Client(timeout=timeout) as client:
+        with httpx.Client(timeout=timeout, verify=self._httpx_verify()) as client:
             resp = client.get(url, headers=headers)
             resp.raise_for_status()
             return _parse_public_urls(resp.json())
@@ -375,7 +385,7 @@ class Sandbox:
         self, timeout: float = 15.0
     ) -> List[SandboxPublicURL]:
         url, headers = self._public_urls_request()
-        async with httpx.AsyncClient(timeout=timeout) as client:
+        async with httpx.AsyncClient(timeout=timeout, verify=self._httpx_verify()) as client:
             resp = await client.get(url, headers=headers)
             resp.raise_for_status()
             return _parse_public_urls(resp.json())

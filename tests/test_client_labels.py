@@ -11,7 +11,7 @@ def test_build_create_request_includes_labels():
         name="n",
         image=None,
         cpu=1,
-        mem=1024,
+        mem_mb=1024,
         org_id=None,
         user_id=None,
         sync=True,
