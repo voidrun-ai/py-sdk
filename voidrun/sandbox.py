@@ -247,6 +247,7 @@ class Sandbox:
         command_or_request: Union[str, ExecRequest, None] = None,
         *,
         command: Optional[str] = None,
+        args: Optional[List[str]] = None,
         timeout: int = 30,
         env: Any = None,
         cwd: Any = None,
@@ -265,7 +266,7 @@ class Sandbox:
             cmd = command if command is not None else command_or_request
             if not cmd:
                 raise ValueError("command is required")
-            req = ExecRequest(command=cmd, timeout=timeout, env=env, cwd=cwd)
+            req = ExecRequest(command=cmd, args=args, timeout=timeout, env=env, cwd=cwd)
         response = self._exec_api.exec_command_with_http_info(
             id=self.id,
             exec_request=req,
@@ -276,21 +277,48 @@ class Sandbox:
             inner = ExecResponseData()
         return VoidRunResponse(inner, response)
 
+    async def exec_async(
+        self,
+        command_or_request: Union[str, ExecRequest, None] = None,
+        *,
+        command: Optional[str] = None,
+        args: Optional[List[str]] = None,
+        timeout: int = 30,
+        env: Any = None,
+        cwd: Any = None,
+    ) -> VoidRunResponse[ExecResponseData]:
+        from .client import AsyncVoidRun
+
+        if not isinstance(self._client, AsyncVoidRun):
+            raise TypeError("exec_async requires AsyncVoidRun")
+        return await self._client._run_async(
+            self.exec,
+            command_or_request,
+            command=command,
+            args=args,
+            timeout=timeout,
+            env=env,
+            cwd=cwd,
+        )
+
     def exec_stream(self, command: str, timeout: int = 30, env: Any = None, cwd: Any = None,
-                    on_stdout=None, on_stderr=None, on_exit=None, on_error=None) -> None:
-        base_url = self._exec_api.api_client.configuration.host
+                    on_stdout=None, on_stderr=None, on_exit=None, on_error=None,
+                    args: Optional[List[str]] = None) -> None:
+        base_url = self._exec_api.api_client.configuration.host.rstrip("/")
         url = f"{base_url}/sandboxes/{self.id}/exec-stream"
         headers = {"Accept": "text/event-stream", "Content-Type": "application/json"}
         api_key = self._exec_api.api_client.configuration.get_api_key_with_prefix("ApiKeyAuth")
         if api_key:
             headers["X-API-Key"] = api_key
 
-        payload = {
+        payload: dict[str, Any] = {
             "command": command,
             "timeout": timeout,
             "env": env,
-            "cwd": cwd
+            "cwd": cwd,
         }
+        if args is not None:
+            payload["args"] = args
 
         try:
             with httpx.Client(timeout=None, verify=self._httpx_verify()) as client:
@@ -318,12 +346,44 @@ class Sandbox:
                         if line.startswith("event:"):
                             event = line[6:].strip()
                         elif line.startswith("data:"):
-                            data_lines.append(line[5:].strip())
+                            chunk = line[5:]
+                            if chunk.startswith(" "):
+                                chunk = chunk[1:]
+                            data_lines.append(chunk.rstrip("\r\n"))
         except Exception as exc:
             if on_error:
                 on_error(exc)
             else:
                 raise
+
+    async def exec_stream_async(
+        self,
+        command: str,
+        timeout: int = 30,
+        env: Any = None,
+        cwd: Any = None,
+        on_stdout=None,
+        on_stderr=None,
+        on_exit=None,
+        on_error=None,
+        args: Optional[List[str]] = None,
+    ) -> None:
+        from .client import AsyncVoidRun
+
+        if not isinstance(self._client, AsyncVoidRun):
+            raise TypeError("exec_stream_async requires AsyncVoidRun")
+        return await self._client._run_async(
+            self.exec_stream,
+            command,
+            timeout=timeout,
+            env=env,
+            cwd=cwd,
+            on_stdout=on_stdout,
+            on_stderr=on_stderr,
+            on_exit=on_exit,
+            on_error=on_error,
+            args=args,
+        )
 
     def run_code(
         self,
@@ -372,6 +432,39 @@ class Sandbox:
         if api_key:
             headers["X-API-Key"] = api_key
         return url, headers
+
+    def update_publish_ports(
+        self, publish_ports: List[int], timeout: float = 15.0
+    ) -> None:
+        """Replace guest ports published through the public gateway."""
+        cfg = self._exec_api.api_client.configuration
+        url = f"{cfg.host.rstrip('/')}/sandboxes/{self.id}/publish-ports"
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+        api_key = cfg.get_api_key_with_prefix("ApiKeyAuth")
+        if api_key:
+            headers["X-API-Key"] = api_key
+        with httpx.Client(timeout=timeout, verify=self._httpx_verify()) as client:
+            resp = client.patch(url, headers=headers, json={"publishPorts": publish_ports})
+            resp.raise_for_status()
+
+    async def update_publish_ports_async(
+        self, publish_ports: List[int], timeout: float = 15.0
+    ) -> None:
+        cfg = self._exec_api.api_client.configuration
+        url = f"{cfg.host.rstrip('/')}/sandboxes/{self.id}/publish-ports"
+        headers = {
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        }
+        api_key = cfg.get_api_key_with_prefix("ApiKeyAuth")
+        if api_key:
+            headers["X-API-Key"] = api_key
+        async with httpx.AsyncClient(timeout=timeout, verify=self._httpx_verify()) as client:
+            resp = await client.patch(url, headers=headers, json={"publishPorts": publish_ports})
+            resp.raise_for_status()
 
     def get_public_urls(self, timeout: float = 15.0) -> List[SandboxPublicURL]:
         """Public URLs for every port this sandbox publishes. Raises on HTTP >= 400."""

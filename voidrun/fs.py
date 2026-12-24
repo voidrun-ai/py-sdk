@@ -2,7 +2,8 @@ from typing import Any, List, Optional, Union, Callable
 from types import SimpleNamespace
 import json
 import asyncio
-from urllib.parse import urlparse, urlunparse
+import ssl
+from urllib.parse import quote, urlparse, urlunparse
 import websockets
 from .api_client.api.file_system_api import FileSystemApi
 from .response import VoidRunResponse
@@ -59,6 +60,8 @@ class FS:
         )
         raw = resp.data or b""
         message = raw.decode("utf-8", errors="ignore") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        if getattr(resp, "status", 200) >= 400:
+            raise RuntimeError(message or f"Upload failed with status {resp.status}")
         response = SimpleNamespace(status_code=resp.status, headers=resp.headers, raw_response=resp)
         return VoidRunResponse({"message": message}, response)
 
@@ -71,6 +74,8 @@ class FS:
         )
         raw = resp.data or b""
         message = raw.decode("utf-8", errors="ignore") if isinstance(raw, (bytes, bytearray)) else str(raw)
+        if getattr(resp, "status", 200) >= 400:
+            raise RuntimeError(message or f"Upload failed with status {resp.status}")
         response = SimpleNamespace(status_code=resp.status, headers=resp.headers, raw_response=resp)
         return VoidRunResponse({"message": message}, response)
 
@@ -202,8 +207,16 @@ class FS:
         if not session_id:
             raise ValueError("Failed to start watch session")
 
-        watcher = FileWatcher(self._api.api_client.configuration.host, str(session_id), self._sandbox_id, on_event, on_error,
-                              self._api.api_client.configuration.get_api_key_with_prefix("ApiKeyAuth"))
+        cfg = self._api.api_client.configuration
+        watcher = FileWatcher(
+            cfg.host,
+            str(session_id),
+            self._sandbox_id,
+            on_event,
+            on_error,
+            cfg.get_api_key_with_prefix("ApiKeyAuth"),
+            verify_ssl=getattr(cfg, "verify_ssl", True),
+        )
         await watcher.connect()
         return watcher
 
@@ -212,19 +225,26 @@ class FileWatcher:
     def __init__(self, base_url: str, session_id: str, sandbox_id: str,
                  on_event: Optional[Callable[[Any], None]],
                  on_error: Optional[Callable[[Exception], None]],
-                 api_key: Optional[str]):
+                 api_key: Optional[str],
+                 verify_ssl: bool = True):
         self._base_url = base_url
         self._session_id = session_id
         self._sandbox_id = sandbox_id
         self._on_event = on_event
         self._on_error = on_error
         self._api_key = api_key
+        self._verify_ssl = verify_ssl
         self._ws = None
         self._task = None
 
     async def connect(self) -> None:
         ws_url = self._build_ws_url()
-        self._ws = await websockets.connect(ws_url)
+        ssl_ctx = None
+        if ws_url.startswith("wss://") and not self._verify_ssl:
+            ssl_ctx = ssl.create_default_context()
+            ssl_ctx.check_hostname = False
+            ssl_ctx.verify_mode = ssl.CERT_NONE
+        self._ws = await websockets.connect(ws_url, ssl=ssl_ctx)
         self._task = asyncio.create_task(self._listen())
 
     async def _listen(self) -> None:
@@ -250,5 +270,5 @@ class FileWatcher:
         parsed = urlparse(self._base_url)
         scheme = "wss" if parsed.scheme == "https" else "ws"
         path = f"{parsed.path}/sandboxes/{self._sandbox_id}/files/watch/{self._session_id}/stream"
-        query = f"apiKey={self._api_key}" if self._api_key else ""
+        query = f"apiKey={quote(self._api_key, safe='')}" if self._api_key else ""
         return urlunparse((scheme, parsed.netloc, path, "", query, ""))

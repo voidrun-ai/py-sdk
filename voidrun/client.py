@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
-VERSION = "0.1.0"
+VERSION = "0.4.0"
 USER_AGENT = f"VoidRun-Python-SDK/{VERSION}"
 
 
@@ -268,13 +268,19 @@ class SandboxesFacade:
             user_id=kwargs.get("user_id") or kwargs.get("userId"),
             sync=kwargs.get("sync", True),
             env_vars=kwargs.get("env_vars") or kwargs.get("envVars"),
-            auto_sleep=kwargs.get("auto_sleep") or kwargs.get("autoSleep"),
+            auto_sleep=(
+                kwargs["auto_sleep"]
+                if kwargs.get("auto_sleep") is not None
+                else kwargs.get("autoSleep")
+            ),
             region=kwargs.get("region"),
             labels=kwargs.get("labels"),
             publish_ports=(
-                kwargs.get("publish_ports")
-                or kwargs.get("publishPorts")
-                or kwargs.get("ports")
+                kwargs["publish_ports"]
+                if kwargs.get("publish_ports") is not None
+                else kwargs["publishPorts"]
+                if kwargs.get("publishPorts") is not None
+                else kwargs.get("ports")
             ),
         )
         response = self._api.create_sandbox_with_http_info(
@@ -410,13 +416,19 @@ class AsyncSandboxesFacade:
             user_id=kwargs.get("user_id") or kwargs.get("userId"),
             sync=kwargs.get("sync", True),
             env_vars=kwargs.get("env_vars") or kwargs.get("envVars"),
-            auto_sleep=kwargs.get("auto_sleep") or kwargs.get("autoSleep"),
+            auto_sleep=(
+                kwargs["auto_sleep"]
+                if kwargs.get("auto_sleep") is not None
+                else kwargs.get("autoSleep")
+            ),
             region=kwargs.get("region"),
             labels=kwargs.get("labels"),
             publish_ports=(
-                kwargs.get("publish_ports")
-                or kwargs.get("publishPorts")
-                or kwargs.get("ports")
+                kwargs["publish_ports"]
+                if kwargs.get("publish_ports") is not None
+                else kwargs["publishPorts"]
+                if kwargs.get("publishPorts") is not None
+                else kwargs.get("ports")
             ),
         )
         response = await self._client._run_async(

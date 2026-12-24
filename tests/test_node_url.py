@@ -11,10 +11,14 @@ def test_api_base_domain_strips_ten_char_handle():
     assert api_base_domain_from_host("api.void-run.com") == "api.void-run.com"
 
 
-def test_node_api_base_url_pins_handle():
+def test_node_api_base_url_keeps_fleet_host():
     assert (
         node_api_base_url("https://api.void-run.com/api", "p8txyu0nq8")
-        == "https://p8txyu0nq8-api.void-run.com/api"
+        == "https://api.void-run.com/api"
+    )
+    assert (
+        node_api_base_url("https://api.void-run.com/api/", "p8txyu0nq8")
+        == "https://api.void-run.com/api"
     )
 
 
@@ -30,32 +34,25 @@ def test_node_api_base_url_empty_node_keeps_fleet():
     assert node_api_base_url(fleet, "  ") == fleet
 
 
-def test_node_api_base_url_adds_https_when_scheme_missing():
-    assert (
-        node_api_base_url("api.void-run.com/api", "p8txyu0nq8")
-        == "https://p8txyu0nq8-api.void-run.com/api"
-    )
-
-
 def test_node_api_base_url_keeps_port_and_query():
     assert (
         node_api_base_url("https://api.example.com:8443/api?x=1", "abcdefghij")
-        == "https://abcdefghij-api.example.com:8443/api?x=1"
+        == "https://api.example.com:8443/api?x=1"
     )
 
 
 def test_node_api_base_url_custom_fleet_domain():
     assert (
         node_api_base_url("https://dev-ee-api.vrsbx.icu/api", "u1l7jj57l4")
-        == "https://u1l7jj57l4-dev-ee-api.vrsbx.icu/api"
+        == "https://dev-ee-api.vrsbx.icu/api"
     )
 
 
-def test_sandbox_pins_exec_client_to_owner_node():
+def test_sandbox_keeps_fleet_host_on_clients():
     cfg = Configuration(host="https://api.void-run.com/api", api_key={"ApiKeyAuth": "k"})
     fleet = MagicMock()
     fleet.configuration = cfg
-    fleet.default_headers = {"User-Agent": "VoidRun-Python-SDK/0.1.0"}
+    fleet.default_headers = {"User-Agent": "VoidRun-Python-SDK/0.4.0"}
     client = MagicMock()
     client._api_client = fleet
     model = SandboxModel(
@@ -68,10 +65,7 @@ def test_sandbox_pins_exec_client_to_owner_node():
         node_id="p8txyu0nq8",
     )
     sb = Sandbox(client, model)
-    assert (
-        sb._api_client.configuration.host
-        == "https://p8txyu0nq8-api.void-run.com/api"
-    )
+    assert sb._api_client.configuration.host == "https://api.void-run.com/api"
     assert sb._exec_api.api_client is sb._api_client
     assert sb.fs._api.api_client is sb._api_client
     assert sb.commands._api.api_client is sb._api_client

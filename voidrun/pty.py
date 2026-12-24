@@ -1,6 +1,8 @@
 from typing import Any, List, Optional, Callable
 import asyncio
-from urllib.parse import urlparse, urlunparse
+import re
+import ssl
+from urllib.parse import quote, urlparse, urlunparse
 import websockets
 from .api_client.api.execution_api import ExecutionApi
 from .response import VoidRunResponse
@@ -56,15 +58,17 @@ class PTY:
                       on_data: Optional[Callable[[str], None]] = None,
                       on_close: Optional[Callable[[], None]] = None,
                       on_error: Optional[Callable[[Exception], None]] = None) -> "PtySession":
+        cfg = self._api.api_client.configuration
         session = PtySession(
-            base_url=self._api.api_client.configuration.host,
+            base_url=cfg.host,
             sandbox_id=self._sandbox_id,
-            api_key=self._api.api_client.configuration.get_api_key_with_prefix("ApiKeyAuth"),
+            api_key=cfg.get_api_key_with_prefix("ApiKeyAuth"),
             session_id=session_id,
             on_data=on_data,
             on_close=on_close,
             on_error=on_error,
-            exec_api=self._api
+            exec_api=self._api,
+            verify_ssl=getattr(cfg, "verify_ssl", True),
         )
         await session.connect()
         return session
@@ -75,7 +79,8 @@ class PtySession:
                  on_data: Optional[Callable[[str], None]],
                  on_close: Optional[Callable[[], None]],
                  on_error: Optional[Callable[[Exception], None]],
-                 exec_api: ExecutionApi):
+                 exec_api: ExecutionApi,
+                 verify_ssl: bool = True):
         self._base_url = base_url
         self._sandbox_id = sandbox_id
         self._api_key = api_key
@@ -86,10 +91,16 @@ class PtySession:
         self._ws = None
         self._task = None
         self._exec_api = exec_api
+        self._verify_ssl = verify_ssl
 
     async def connect(self) -> None:
         ws_url = self._build_ws_url()
-        self._ws = await websockets.connect(ws_url)
+        ssl_ctx = None
+        if ws_url.startswith("wss://") and not self._verify_ssl:
+            ssl_ctx = ssl.create_default_context()
+            ssl_ctx.check_hostname = False
+            ssl_ctx.verify_mode = ssl.CERT_NONE
+        self._ws = await websockets.connect(ws_url, ssl=ssl_ctx)
         self._task = asyncio.create_task(self._listen())
         await asyncio.sleep(0.5)
 
@@ -116,20 +127,23 @@ class PtySession:
 
     async def run_command(self, command: str, timeout: int = 30000, prompt: Optional[str] = None) -> str:
         output = ""
-        prompt = prompt or "# "
+        pattern = re.compile(r"[$#>] $") if prompt is None else None
 
         async def _wait_for_prompt():
             nonlocal output
             while True:
-                if prompt in output:
+                if (pattern.search(output) if pattern is not None else prompt in output):
                     return output
                 await asyncio.sleep(0.05)
+
+        original_on_data = self._on_data
 
         def _capture(data: str):
             nonlocal output
             output += data
+            if original_on_data:
+                original_on_data(data)
 
-        original_on_data = self._on_data
         self._on_data = _capture
         try:
             await self._ws.send(command if command.endswith("\n") else command + "\n")
@@ -142,10 +156,11 @@ class PtySession:
             return
         from .api_client.models.resize_terminal_request import ResizeTerminalRequest
         req = ResizeTerminalRequest(cols=cols, rows=rows)
-        self._exec_api.resize_terminal_with_http_info(
+        await asyncio.to_thread(
+            self._exec_api.resize_terminal_with_http_info,
             id=self._sandbox_id,
             session_id=self._session_id,
-            resize_terminal_request=req
+            resize_terminal_request=req,
         )
 
     async def close(self) -> None:
@@ -160,5 +175,5 @@ class PtySession:
             path = f"{parsed.path}/sandboxes/{self._sandbox_id}/pty/sessions/{self._session_id}"
         else:
             path = f"{parsed.path}/sandboxes/{self._sandbox_id}/pty"
-        query = f"apiKey={self._api_key}" if self._api_key else ""
+        query = f"apiKey={quote(self._api_key, safe='')}" if self._api_key else ""
         return urlunparse((scheme, parsed.netloc, path, "", query, ""))

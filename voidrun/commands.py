@@ -108,7 +108,10 @@ class Commands:
                         if line.startswith("event:"):
                             event = line[6:].strip()
                         elif line.startswith("data:"):
-                            data_lines.append(line[5:].strip())
+                            chunk = line[5:]
+                            if chunk.startswith(" "):
+                                chunk = chunk[1:]
+                            data_lines.append(chunk.rstrip("\r\n"))
         except Exception as exc:
             if on_error:
                 on_error(exc)
