@@ -449,6 +449,8 @@ class Sandbox:
         with httpx.Client(timeout=timeout, verify=self._httpx_verify()) as client:
             resp = client.patch(url, headers=headers, json={"publishPorts": publish_ports})
             resp.raise_for_status()
+        self.publish_ports = list(publish_ports)
+        self.ports = list(publish_ports)
 
     async def update_publish_ports_async(
         self, publish_ports: List[int], timeout: float = 15.0
@@ -465,6 +467,34 @@ class Sandbox:
         async with httpx.AsyncClient(timeout=timeout, verify=self._httpx_verify()) as client:
             resp = await client.patch(url, headers=headers, json={"publishPorts": publish_ports})
             resp.raise_for_status()
+        self.publish_ports = list(publish_ports)
+        self.ports = list(publish_ports)
+
+    def add_publish_port(self, port: int, timeout: float = 15.0) -> None:
+        """Publish an additional guest port through the public gateway."""
+        if not isinstance(port, int) or isinstance(port, bool) or port < 1 or port > 65535:
+            raise ValueError(f"publish port out of range 1-65535: {port}")
+        current = list(self.publish_ports or [])
+        if port in current:
+            return
+        self.update_publish_ports([*current, port], timeout=timeout)
+
+    async def add_publish_port_async(self, port: int, timeout: float = 15.0) -> None:
+        if not isinstance(port, int) or isinstance(port, bool) or port < 1 or port > 65535:
+            raise ValueError(f"publish port out of range 1-65535: {port}")
+        current = list(self.publish_ports or [])
+        if port in current:
+            return
+        await self.update_publish_ports_async([*current, port], timeout=timeout)
+
+    def remove_publish_port(self, port: int, timeout: float = 15.0) -> None:
+        """Unpublish a guest port from the public gateway."""
+        current = list(self.publish_ports or [])
+        self.update_publish_ports([p for p in current if p != port], timeout=timeout)
+
+    async def remove_publish_port_async(self, port: int, timeout: float = 15.0) -> None:
+        current = list(self.publish_ports or [])
+        await self.update_publish_ports_async([p for p in current if p != port], timeout=timeout)
 
     def get_public_urls(self, timeout: float = 15.0) -> List[SandboxPublicURL]:
         """Public URLs for every port this sandbox publishes. Raises on HTTP >= 400."""
